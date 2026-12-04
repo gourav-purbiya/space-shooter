@@ -62,13 +62,14 @@
     const beamBtn = document.getElementById("beamBtn");
     const mobileFireBtn = document.getElementById("mobileFireBtn");
 
+    const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || window.innerWidth < 768;
     const W = 450;
     const H = 680;
     const PLAYER_MIN_Y = Math.round(H * 0.40); // Lower 60% evasive combat zone
     const PLAYER_MAX_Y = H - 54;
 
     function applyCanvasDPR() {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const dpr = isMobile ? 1 : Math.min(window.devicePixelRatio || 1, 2);
         const targetW = Math.round(W * dpr);
         const targetH = Math.round(H * dpr);
         if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -146,15 +147,15 @@
     function handleResize() {
         applyCanvasDPR();
         if (mode === "paused" && player) {
-            Gfx.updateAndDrawBackground(0, false, true);
-            Gfx.drawHyperBeam(player, pausedAt, beamChargeUntil, beamActiveUntil, true);
-            Gfx.drawPlayer(player, pausedAt, invincibleUntil, shieldUntil, true);
+            Gfx.updateAndDrawBackground(0, false);
+            Gfx.drawHyperBeam(player, pausedAt, beamChargeUntil, beamActiveUntil);
+            Gfx.drawPlayer(player, pausedAt, invincibleUntil, shieldUntil);
             Gfx.drawBullets(bullets);
-            enemies.forEach(e => Gfx.drawEnemy(e, pausedAt, true));
-            Gfx.drawBoss(boss, pausedAt, true);
-            Gfx.drawEnemyBullets(enemyBullets, pausedAt, true);
+            enemies.forEach(e => Gfx.drawEnemy(e, pausedAt));
+            Gfx.drawBoss(boss, pausedAt);
+            Gfx.drawEnemyBullets(enemyBullets, pausedAt);
             Gfx.drawPowerUps(powerUps);
-            Gfx.updateAndDrawEffects(0, true);
+            Gfx.updateAndDrawEffects(0);
         }
     }
 
@@ -196,7 +197,7 @@
     let maxLives = 3;
     let invincibleUntil = 0;
     let autoFire = true;
-    let crtEnabled = true;
+    let crtEnabled = !isMobile;
 
     let combo = 1;
     let highestCombo = 1;
@@ -239,6 +240,9 @@
     titleBestScore.innerText = highScore.toLocaleString();
     syncRupeesDisplays();
     callsignInput.value = savedCallsign;
+    crtOverlay.classList.toggle("disabled", !crtEnabled);
+    crtBtn.innerText = crtEnabled ? "CRT" : "CRT OFF";
+    crtBtn.classList.toggle("active", crtEnabled);
     renderLeaderboard(titleLeaderboard, null);
 
     function getWaveQuota(w) {
@@ -2156,9 +2160,10 @@
             if (mode !== "playing") return;
         }
 
-        // Enemies flying past the bottom despawn cleanly WITHOUT draining hearts or triggering damage
+        // Enemies flying off-screen despawn cleanly WITHOUT draining hearts or triggering damage
         for (let i = enemies.length - 1; i >= 0; i--) {
-            if (enemies[i].y > H + 30) {
+            const e = enemies[i];
+            if (e.y > H + 30 || e.x < -120 || e.x > W + 120) {
                 enemies.splice(i, 1);
             }
         }

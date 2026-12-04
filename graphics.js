@@ -1,7 +1,33 @@
 window.SpaceGraphics = (function () {
+    const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ||
+        (typeof window !== "undefined" && window.innerWidth < 768);
+    const MAX_PARTICLES = isMobile ? 45 : 180;
+
     let ctx = null;
     let W = 450;
     let H = 680;
+
+    function setGlow(color, blur) {
+        if (isMobile || blur <= 0) {
+            ctx.shadowBlur = 0;
+            return;
+        }
+        ctx.shadowColor = color;
+        ctx.shadowBlur = blur;
+    }
+
+    function pushParticle(p) {
+        if (particles.length >= MAX_PARTICLES) return;
+        particles.push(p);
+    }
+
+    function removeAtSwap(arr, idx) {
+        const last = arr.length - 1;
+        if (idx !== last) {
+            arr[idx] = arr[last];
+        }
+        arr.pop();
+    }
 
     // Background & parallax state
     const nebulas = [];
@@ -56,10 +82,18 @@ window.SpaceGraphics = (function () {
     function processLoadedSprite(key, img) {
         const natW = img.naturalWidth || img.width || 256;
         const natH = img.naturalHeight || img.height || 256;
-        const maxDim = key === "bg" ? 1280 : (key.startsWith("boss") ? 512 : 256);
-        const scale = Math.min(1, maxDim / Math.max(natW, natH));
-        const cropW = Math.max(1, Math.round(natW * scale));
-        const cropH = Math.max(1, Math.round(natH * scale));
+        let cropW;
+        let cropH;
+        if (key === "bg") {
+            const coverScale = Math.max(W / natW, H / natH);
+            cropW = Math.max(1, Math.round(natW * coverScale));
+            cropH = Math.max(1, Math.round(natH * coverScale));
+        } else {
+            const maxDim = key.startsWith("boss") ? 512 : 256;
+            const scale = Math.min(1, maxDim / Math.max(natW, natH));
+            cropW = Math.max(1, Math.round(natW * scale));
+            cropH = Math.max(1, Math.round(natH * scale));
+        }
 
         try {
             const finalCanvas = document.createElement("canvas");
@@ -193,7 +227,8 @@ window.SpaceGraphics = (function () {
             { count: 18, speed: 2.45, size: 2.2, alpha: 0.95, color: "#a5f3fc" }
         ];
         layerConfigs.forEach((cfg, layerIdx) => {
-            for (let i = 0; i < cfg.count; i++) {
+            const count = Math.max(4, Math.round(cfg.count * (isMobile ? 0.6 : 1)));
+            for (let i = 0; i < count; i++) {
                 stars.push({
                     x: Math.random() * W,
                     y: Math.random() * H,
@@ -255,7 +290,7 @@ window.SpaceGraphics = (function () {
     }
 
     function spawnDashAfterimages(startX, endX, cy, tilt) {
-        const count = 4;
+        const count = isMobile ? 2 : 4;
         for (let i = 0; i < count; i++) {
             const t = i / count;
             const x = startX + (endX - startX) * t;
@@ -289,7 +324,8 @@ window.SpaceGraphics = (function () {
     }
 
     function spawnEngineFlame(x, y) {
-        particles.push({
+        if (isMobile && particles.length >= 28) return;
+        pushParticle({
             x: x + (Math.random() - 0.5) * 3,
             y,
             vx: (Math.random() - 0.5) * 0.45,
@@ -318,13 +354,15 @@ window.SpaceGraphics = (function () {
         const speedMult = options.speedMult || 1;
         const shardCount = options.shards !== undefined ? options.shards : 5;
         const shockRadius = options.shockRadius || 46;
+        const pCount = isMobile ? Math.min(count, 10) : count;
+        const sCount = isMobile ? Math.min(shardCount, 4) : shardCount;
 
         spawnShockwave(x, y, colors[0] || "#ffffff", shockRadius, options.shockWidth || 3);
 
-        for (let i = 0; i < count; i++) {
+        for (let i = 0; i < pCount; i++) {
             const angle = Math.random() * Math.PI * 2;
             const speed = (1.8 + Math.random() * 4.5) * speedMult;
-            particles.push({
+            pushParticle({
                 x,
                 y,
                 vx: Math.cos(angle) * speed,
@@ -337,7 +375,7 @@ window.SpaceGraphics = (function () {
             });
         }
 
-        for (let i = 0; i < shardCount; i++) {
+        for (let i = 0; i < sCount; i++) {
             const angle = Math.random() * Math.PI * 2;
             const speed = (1.2 + Math.random() * 3.2) * speedMult;
             shards.push({
@@ -356,10 +394,10 @@ window.SpaceGraphics = (function () {
     }
 
     function spawnDamageSpark(x, y, color) {
-        if (Math.random() > 0.26) return;
+        if (Math.random() > (isMobile ? 0.14 : 0.26)) return;
         const angle = Math.random() * Math.PI * 2;
         const speed = 0.8 + Math.random() * 1.8;
-        particles.push({
+        pushParticle({
             x,
             y,
             vx: Math.cos(angle) * speed,
@@ -379,9 +417,8 @@ window.SpaceGraphics = (function () {
     function updateAndDrawBackground(frameStep = 1, isWarping = false) {
         const bgSprite = sprites.bg;
         if (bgSprite && bgSprite.ready) {
-            const coverScale = Math.max(W / bgSprite.width, H / bgSprite.height);
-            const drawW = bgSprite.width * coverScale;
-            const drawH = bgSprite.height * coverScale;
+            const drawW = bgSprite.width;
+            const drawH = bgSprite.height;
             const drawX = Math.round((W - drawW) / 2);
 
             bgScrollY = (bgScrollY + (isWarping ? 3.4 : 0.45) * frameStep) % drawH;
@@ -391,8 +428,8 @@ window.SpaceGraphics = (function () {
             ctx.save();
             ctx.globalCompositeOperation = "source-over";
             ctx.shadowBlur = 0;
-            ctx.drawImage(bgSprite.canvas, drawX, y0, drawW, drawH);
-            ctx.drawImage(bgSprite.canvas, drawX, y1, drawW, drawH);
+            ctx.drawImage(bgSprite.canvas, drawX, y0);
+            ctx.drawImage(bgSprite.canvas, drawX, y1);
             ctx.restore();
         } else {
             const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
@@ -484,8 +521,7 @@ window.SpaceGraphics = (function () {
             ctx.globalAlpha = 0.65;
             ctx.strokeStyle = ship.color;
             ctx.fillStyle = ship.color + "22";
-            ctx.shadowColor = ship.color;
-            ctx.shadowBlur = 12;
+            setGlow(ship.color, 12);
             ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.moveTo(0, -18);
@@ -548,13 +584,16 @@ window.SpaceGraphics = (function () {
         const cy = player.y + player.height / 2;
         const tilt = player.tilt || 0;
 
-        recordPlayerTrail(player);
-        if (Math.random() < 0.85) {
-            spawnEngineFlame(cx - 9 * (1 - Math.abs(tilt) * 0.25), cy + 16);
-            spawnEngineFlame(cx + 9 * (1 - Math.abs(tilt) * 0.25), cy + 16);
+        if (!isMobile) {
+            recordPlayerTrail(player);
+            if (Math.random() < 0.85) {
+                spawnEngineFlame(cx - 9 * (1 - Math.abs(tilt) * 0.25), cy + 16);
+                spawnEngineFlame(cx + 9 * (1 - Math.abs(tilt) * 0.25), cy + 16);
+            }
+            drawPlayerTrail();
+        } else if (Math.random() < 0.45) {
+            spawnEngineFlame(cx, cy + 16);
         }
-
-        drawPlayerTrail();
 
         ctx.save();
 
@@ -574,8 +613,7 @@ window.SpaceGraphics = (function () {
             const flameLen = 9 + Math.random() * 10;
             const thrusterOffsets = [-9, 9];
             thrusterOffsets.forEach(ox => {
-                ctx.shadowColor = "#ff9900";
-                ctx.shadowBlur = 12;
+                setGlow("#ff9900", 12);
                 ctx.fillStyle = Math.random() > 0.35 ? "#ffae00" : "#ff4500";
                 ctx.beginPath();
                 ctx.moveTo(ox - 3.5, 14);
@@ -595,8 +633,7 @@ window.SpaceGraphics = (function () {
             ctx.restore();
 
             // Outer stealth wings
-            ctx.shadowColor = "#00ffff";
-            ctx.shadowBlur = 14;
+            setGlow("#00ffff", 14);
             ctx.strokeStyle = "#00ffff";
             ctx.fillStyle = "#081c3a";
             ctx.lineWidth = 2;
@@ -649,8 +686,7 @@ window.SpaceGraphics = (function () {
         // Subtle glowing core hitbox diamond (always visible for precision weaving)
         const corePulse = 0.8 + 0.2 * Math.sin(now * 0.015);
         ctx.fillStyle = "#ffffff";
-        ctx.shadowColor = "#00ffff";
-        ctx.shadowBlur = 12;
+        setGlow("#00ffff", 12);
         ctx.beginPath();
         ctx.moveTo(0, -7.5 * corePulse);
         ctx.lineTo(4.2 * corePulse, -3);
@@ -663,29 +699,35 @@ window.SpaceGraphics = (function () {
 
         // Glowing Shield Ring
         if (hasShield) {
+            const shieldR = 30 + Math.sin(now / 120) * 1.5;
             ctx.save();
-            ctx.globalCompositeOperation = "lighter";
-            ctx.globalAlpha = 0.85;
+            if (!isMobile) ctx.globalCompositeOperation = "lighter";
+            ctx.globalAlpha = 0.35;
             ctx.strokeStyle = "#38bdf8";
-            ctx.shadowColor = "#38bdf8";
-            ctx.shadowBlur = 16;
-            ctx.lineWidth = 2.5;
+            ctx.lineWidth = 6;
             ctx.beginPath();
-            ctx.arc(cx, cy, 30 + Math.sin(now / 120) * 1.5, 0, Math.PI * 2);
+            ctx.arc(cx, cy, shieldR, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.globalAlpha = 0.9;
+            setGlow("#38bdf8", 16);
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.arc(cx, cy, shieldR, 0, Math.PI * 2);
             ctx.stroke();
             ctx.restore();
         }
     }
 
     function drawBullets(bullets) {
+        if (bullets.length === 0) return;
         ctx.save();
-        ctx.globalCompositeOperation = "lighter";
+        if (!isMobile) ctx.globalCompositeOperation = "lighter";
+        setGlow("#00ffff", 14);
 
         bullets.forEach(b => {
-            ctx.fillStyle = "rgba(0, 255, 255, 0.55)";
-            ctx.shadowColor = "#00ffff";
-            ctx.shadowBlur = 14;
-            ctx.fillRect(b.x - 1, b.y - 1, b.width + 2, b.height + 2);
+            ctx.fillStyle = isMobile ? "rgba(0, 255, 255, 0.38)" : "rgba(0, 255, 255, 0.55)";
+            ctx.fillRect(b.x - 2, b.y - 2, b.width + 4, b.height + 4);
 
             ctx.fillStyle = "#ffffff";
             ctx.fillRect(b.x + 1, b.y + 1, b.width - 2, b.height - 2);
@@ -695,8 +737,9 @@ window.SpaceGraphics = (function () {
     }
 
     function drawEnemyBullets(enemyBullets, now) {
+        if (enemyBullets.length === 0) return;
         ctx.save();
-        ctx.globalCompositeOperation = "lighter";
+        if (!isMobile) ctx.globalCompositeOperation = "lighter";
 
         enemyBullets.forEach(eb => {
             const cx = eb.x + eb.width / 2;
@@ -706,8 +749,9 @@ window.SpaceGraphics = (function () {
             const kind = eb.kind || "plasma";
 
             // Spawn flickering plasma/smoke exhaust trail
-            if (Math.random() < (kind === "homing" ? 0.85 : 0.45)) {
-                particles.push({
+            const trailChance = isMobile ? (particles.length < 28 ? 0.18 : 0) : (kind === "homing" ? 0.85 : 0.45);
+            if (Math.random() < trailChance) {
+                pushParticle({
                     x: cx - Math.sin(-angle) * 5 + (Math.random() - 0.5) * 2.5,
                     y: cy - Math.cos(angle) * 5,
                     vx: -(eb.vx || 0) * 0.2 + (Math.random() - 0.5) * 0.5,
@@ -723,8 +767,7 @@ window.SpaceGraphics = (function () {
             ctx.save();
             ctx.translate(cx, cy);
             ctx.rotate(angle);
-            ctx.shadowColor = color;
-            ctx.shadowBlur = 14;
+            setGlow(color, 14);
 
             if (kind === "homing") {
                 // Heavy destructible glowing orange homing torpedo
@@ -857,11 +900,10 @@ window.SpaceGraphics = (function () {
         // Elite Enemy Radiant Aura
         if (enemy.isElite) {
             ctx.save();
-            ctx.globalCompositeOperation = "lighter";
+            if (!isMobile) ctx.globalCompositeOperation = "lighter";
             ctx.rotate(now * 0.004);
             ctx.strokeStyle = "#fde047";
-            ctx.shadowColor = "#ffd700";
-            ctx.shadowBlur = 14;
+            setGlow("#ffd700", 14);
             ctx.lineWidth = 1.6;
             ctx.setLineDash([5, 5]);
             ctx.beginPath();
@@ -874,8 +916,7 @@ window.SpaceGraphics = (function () {
             drawSoftAura(26, enemy.color, 0.22);
             if (!drawSpriteCentered("scout", 44, 44, 0, isFlashing)) {
                 ctx.strokeStyle = strokeColor;
-                ctx.shadowColor = strokeColor;
-                ctx.shadowBlur = 13;
+                setGlow(strokeColor, 13);
                 ctx.lineWidth = 2;
                 ctx.fillStyle = fillColor;
                 ctx.beginPath();
@@ -904,8 +945,7 @@ window.SpaceGraphics = (function () {
             drawSoftAura(28, enemy.color, 0.24);
             if (!drawSpriteCentered("zigzagger", 48, 48, 0, isFlashing)) {
                 ctx.strokeStyle = strokeColor;
-                ctx.shadowColor = strokeColor;
-                ctx.shadowBlur = 13;
+                setGlow(strokeColor, 13);
                 ctx.lineWidth = 2;
                 ctx.fillStyle = fillColor;
                 ctx.beginPath();
@@ -937,8 +977,7 @@ window.SpaceGraphics = (function () {
             drawSoftAura(34, enemy.color, 0.26);
             if (!drawSpriteCentered("tank", 56, 56, 0, isFlashing)) {
                 ctx.strokeStyle = strokeColor;
-                ctx.shadowColor = strokeColor;
-                ctx.shadowBlur = 13;
+                setGlow(strokeColor, 13);
                 ctx.lineWidth = 2;
                 ctx.fillStyle = fillColor;
                 ctx.save();
@@ -980,8 +1019,7 @@ window.SpaceGraphics = (function () {
             ctx.rotate(enemy.rot || 0);
             ctx.strokeStyle = isFlashing ? "#ffffff" : enemy.color;
             ctx.fillStyle = isFlashing ? "rgba(255,255,255,0.75)" : "rgba(56, 189, 248, 0.14)";
-            ctx.shadowColor = enemy.color;
-            ctx.shadowBlur = 12;
+            setGlow(enemy.color, 12);
             ctx.lineWidth = 2;
 
             const verts = enemy.vertices || [];
@@ -1009,8 +1047,7 @@ window.SpaceGraphics = (function () {
             // Fast Golden Convoy Drone (radiant gold wings + core)
             ctx.strokeStyle = isFlashing ? "#ffffff" : "#ffd700";
             ctx.fillStyle = isFlashing ? "rgba(255,255,255,0.9)" : "rgba(250, 204, 21, 0.3)";
-            ctx.shadowColor = "#ffd700";
-            ctx.shadowBlur = 16;
+            setGlow("#ffd700", 16);
             ctx.lineWidth = 2;
 
             ctx.beginPath();
@@ -1032,8 +1069,7 @@ window.SpaceGraphics = (function () {
             drawSoftAura(30, enemy.color, 0.25);
             if (!drawSpriteCentered("shooter", 48, 50, Math.PI, isFlashing)) {
                 ctx.strokeStyle = strokeColor;
-                ctx.shadowColor = strokeColor;
-                ctx.shadowBlur = 13;
+                setGlow(strokeColor, 13);
                 ctx.lineWidth = 2;
                 ctx.fillStyle = fillColor;
                 ctx.save();
@@ -1078,10 +1114,9 @@ window.SpaceGraphics = (function () {
         if (now < enemy.telegraphUntil) {
             const tPulse = 0.6 + 0.4 * Math.sin(now * 0.05);
             ctx.save();
-            ctx.globalCompositeOperation = "lighter";
+            if (!isMobile) ctx.globalCompositeOperation = "lighter";
             ctx.fillStyle = "#ffffff";
-            ctx.shadowColor = enemy.color;
-            ctx.shadowBlur = 16;
+            setGlow(enemy.color, 16);
 
             if (enemy.kind === "zigzag") {
                 ctx.beginPath();
@@ -1250,8 +1285,7 @@ window.SpaceGraphics = (function () {
 
         if (!drewCustom) {
             ctx.strokeStyle = strokeColor;
-            ctx.shadowColor = strokeColor;
-            ctx.shadowBlur = 18;
+            setGlow(strokeColor, 18);
             ctx.lineWidth = 2.5;
             ctx.fillStyle = fillColor;
 
@@ -1291,10 +1325,9 @@ window.SpaceGraphics = (function () {
             const flareX = Math.round(boss.width * 0.34);
             const flareY = Math.round(boss.height * 0.24);
             ctx.save();
-            ctx.globalCompositeOperation = "lighter";
+            if (!isMobile) ctx.globalCompositeOperation = "lighter";
             ctx.fillStyle = "#ffffff";
-            ctx.shadowColor = "#ff2e4c";
-            ctx.shadowBlur = 14;
+            setGlow("#ff2e4c", 14);
             ctx.beginPath();
             ctx.arc(-flareX, flareY, 7 * tPulse, 0, Math.PI * 2);
             ctx.arc(flareX, flareY, 7 * tPulse, 0, Math.PI * 2);
@@ -1306,16 +1339,22 @@ window.SpaceGraphics = (function () {
     }
 
     function drawPowerUps(powerUps) {
+        if (powerUps.length === 0) return;
         ctx.save();
         ctx.font = "bold 14px Arial";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
 
         powerUps.forEach(p => {
+            if (isMobile) {
+                ctx.fillStyle = p.color + "26";
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius + 4, 0, Math.PI * 2);
+                ctx.fill();
+            }
             ctx.strokeStyle = p.color;
             ctx.fillStyle = p.color + "33";
-            ctx.shadowColor = p.color;
-            ctx.shadowBlur = 14;
+            setGlow(p.color, 14);
             ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
@@ -1342,8 +1381,7 @@ window.SpaceGraphics = (function () {
 
             const r = 34 * (1 - pct * 0.65);
             ctx.strokeStyle = "#00ffff";
-            ctx.shadowColor = "#00ffff";
-            ctx.shadowBlur = 20;
+            setGlow("#00ffff", 20);
             ctx.lineWidth = 2.5;
             ctx.beginPath();
             ctx.arc(cx, noseY, r, 0, Math.PI * 2);
@@ -1380,8 +1418,7 @@ window.SpaceGraphics = (function () {
 
             // Mid cyan bloom
             ctx.fillStyle = "rgba(34, 211, 238, 0.72)";
-            ctx.shadowColor = "#00ffff";
-            ctx.shadowBlur = 22;
+            setGlow("#00ffff", 22);
             ctx.fillRect(cx - midW / 2, 0, midW, noseY);
 
             // Blinding white-hot core
@@ -1406,8 +1443,8 @@ window.SpaceGraphics = (function () {
 
             ctx.restore();
 
-            if (Math.random() < 0.7) {
-                particles.push({
+            if (Math.random() < (isMobile ? 0.35 : 0.7)) {
+                pushParticle({
                     x: cx + (Math.random() - 0.5) * 26,
                     y: noseY - 6,
                     vx: (Math.random() - 0.5) * 4,
@@ -1423,206 +1460,206 @@ window.SpaceGraphics = (function () {
     }
 
     function updateAndDrawEffects(frameStep = 1) {
-        ctx.save();
-        ctx.globalCompositeOperation = "lighter";
-
-        // Electric Cyan Graze Arcs
-        for (let i = grazeArcs.length - 1; i >= 0; i--) {
-            const arc = grazeArcs[i];
-            arc.life -= 0.09 * frameStep;
-            if (arc.life <= 0) {
-                grazeArcs.splice(i, 1);
-                continue;
-            }
+        // Phase Dash Holographic Cyan Afterimages (keep max 2 on mobile)
+        if (dashAfterimages.length > 0) {
             ctx.save();
-            ctx.globalAlpha = arc.life;
-            ctx.strokeStyle = "#67e8f9";
-            ctx.shadowColor = "#00ffff";
-            ctx.shadowBlur = 14;
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(arc.x1, arc.y1);
-            const midX = (arc.x1 + arc.x2) / 2 + (Math.random() - 0.5) * 12;
-            const midY = (arc.y1 + arc.y2) / 2 + (Math.random() - 0.5) * 12;
-            ctx.lineTo(midX, midY);
-            ctx.lineTo(arc.x2, arc.y2);
-            ctx.stroke();
+            for (let i = dashAfterimages.length - 1; i >= 0; i--) {
+                const ghost = dashAfterimages[i];
+                ghost.life -= (isMobile ? 0.09 : 0.055) * frameStep;
+                if (ghost.life <= 0) {
+                    removeAtSwap(dashAfterimages, i);
+                    continue;
+                }
 
-            ctx.strokeStyle = "#ffffff";
-            ctx.lineWidth = 0.9;
-            ctx.stroke();
+                ctx.save();
+                ctx.globalAlpha = ghost.life * 0.65;
+                ctx.translate(ghost.x, ghost.y);
+                ctx.rotate((ghost.tilt || 0) * 0.32);
+                ctx.scale(1 - Math.abs(ghost.tilt || 0) * 0.24, 1);
+
+                const pSp = sprites.player;
+                if (pSp && pSp.ready && pSp.ghostCanvas) {
+                    const sc = Math.min(56 / pSp.width, 58 / pSp.height);
+                    const dw = pSp.width * sc;
+                    const dh = pSp.height * sc;
+                    ctx.drawImage(pSp.ghostCanvas, -dw / 2, -dh / 2, dw, dh);
+                } else {
+                    ctx.strokeStyle = "#00ffff";
+                    ctx.fillStyle = "rgba(0, 255, 255, 0.18)";
+                    setGlow("#00ffff", 14);
+                    ctx.lineWidth = 1.8;
+
+                    ctx.beginPath();
+                    ctx.moveTo(0, -22);
+                    ctx.lineTo(6, -8);
+                    ctx.lineTo(20, 10);
+                    ctx.lineTo(17, 16);
+                    ctx.lineTo(9, 13);
+                    ctx.lineTo(5, 17);
+                    ctx.lineTo(0, 13);
+                    ctx.lineTo(-5, 17);
+                    ctx.lineTo(-9, 13);
+                    ctx.lineTo(-17, 16);
+                    ctx.lineTo(-20, 10);
+                    ctx.lineTo(-6, -8);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
             ctx.restore();
         }
 
-        // Phase Dash Holographic Cyan Afterimages
-        for (let i = dashAfterimages.length - 1; i >= 0; i--) {
-            const ghost = dashAfterimages[i];
-            ghost.life -= 0.055 * frameStep;
-            if (ghost.life <= 0) {
-                dashAfterimages.splice(i, 1);
-                continue;
+        // Single batched additive pass for graze arcs, muzzle flashes, shockwaves, particles, and shards
+        if (grazeArcs.length > 0 || muzzleFlashes.length > 0 || shockwaves.length > 0 || particles.length > 0 || shards.length > 0) {
+            ctx.save();
+            ctx.globalCompositeOperation = "lighter";
+
+            for (let i = grazeArcs.length - 1; i >= 0; i--) {
+                const arc = grazeArcs[i];
+                arc.life -= 0.09 * frameStep;
+                if (arc.life <= 0) {
+                    removeAtSwap(grazeArcs, i);
+                    continue;
+                }
+                ctx.globalAlpha = arc.life;
+                ctx.strokeStyle = "#67e8f9";
+                setGlow("#00ffff", 14);
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(arc.x1, arc.y1);
+                const midX = (arc.x1 + arc.x2) / 2 + (Math.random() - 0.5) * 12;
+                const midY = (arc.y1 + arc.y2) / 2 + (Math.random() - 0.5) * 12;
+                ctx.lineTo(midX, midY);
+                ctx.lineTo(arc.x2, arc.y2);
+                ctx.stroke();
+
+                ctx.strokeStyle = "#ffffff";
+                ctx.lineWidth = 0.9;
+                ctx.stroke();
             }
 
-            ctx.save();
-            ctx.globalAlpha = ghost.life * 0.65;
-            ctx.translate(ghost.x, ghost.y);
-            ctx.rotate((ghost.tilt || 0) * 0.32);
-            ctx.scale(1 - Math.abs(ghost.tilt || 0) * 0.24, 1);
-
-            const pSp = sprites.player;
-            if (pSp && pSp.ready && pSp.ghostCanvas) {
-                const sc = Math.min(56 / pSp.width, 58 / pSp.height);
-                const dw = pSp.width * sc;
-                const dh = pSp.height * sc;
-                ctx.drawImage(pSp.ghostCanvas, -dw / 2, -dh / 2, dw, dh);
-            } else {
-                ctx.strokeStyle = "#00ffff";
-                ctx.fillStyle = "rgba(0, 255, 255, 0.18)";
-                ctx.shadowColor = "#00ffff";
-                ctx.shadowBlur = 14;
-                ctx.lineWidth = 1.8;
-
+            for (let i = muzzleFlashes.length - 1; i >= 0; i--) {
+                const mf = muzzleFlashes[i];
+                mf.life -= 0.18 * frameStep;
+                if (mf.life <= 0) {
+                    removeAtSwap(muzzleFlashes, i);
+                    continue;
+                }
+                ctx.globalAlpha = mf.life;
+                ctx.fillStyle = "#ffffff";
+                setGlow(mf.color, 16);
                 ctx.beginPath();
-                ctx.moveTo(0, -22);
-                ctx.lineTo(6, -8);
-                ctx.lineTo(20, 10);
-                ctx.lineTo(17, 16);
-                ctx.lineTo(9, 13);
-                ctx.lineTo(5, 17);
-                ctx.lineTo(0, 13);
-                ctx.lineTo(-5, 17);
-                ctx.lineTo(-9, 13);
-                ctx.lineTo(-17, 16);
-                ctx.lineTo(-20, 10);
-                ctx.lineTo(-6, -8);
+                ctx.arc(mf.x, mf.y, mf.radius * mf.life, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            for (let i = shockwaves.length - 1; i >= 0; i--) {
+                const sw = shockwaves[i];
+                sw.radius += (sw.maxRadius - sw.radius) * 0.18 * frameStep + 1.1 * frameStep;
+                sw.life -= 0.045 * frameStep;
+                if (sw.life <= 0) {
+                    removeAtSwap(shockwaves, i);
+                    continue;
+                }
+                ctx.globalAlpha = sw.life;
+                ctx.strokeStyle = sw.color;
+                setGlow(sw.color, 16);
+                ctx.lineWidth = Math.max(1, sw.lineWidth * sw.life);
+                ctx.beginPath();
+                ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx * frameStep;
+                p.y += p.vy * frameStep;
+                p.vx *= Math.pow(0.95, frameStep);
+                p.vy *= Math.pow(0.95, frameStep);
+                p.life -= p.decay * frameStep;
+                if (p.life <= 0 || p.x < -30 || p.x > W + 30 || p.y < -30 || p.y > H + 30) {
+                    removeAtSwap(particles, i);
+                    continue;
+                }
+
+                ctx.globalAlpha = p.life;
+                setGlow(p.color, 10);
+
+                if (p.isSpark) {
+                    ctx.strokeStyle = p.color;
+                    ctx.lineWidth = p.radius;
+                    ctx.lineCap = "round";
+                    ctx.beginPath();
+                    ctx.moveTo(p.x, p.y);
+                    ctx.lineTo(p.x - p.vx * 2.2, p.y - p.vy * 2.2);
+                    ctx.stroke();
+                } else {
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            for (let i = shards.length - 1; i >= 0; i--) {
+                const s = shards[i];
+                s.x += s.vx * frameStep;
+                s.y += s.vy * frameStep;
+                s.vx *= Math.pow(0.96, frameStep);
+                s.vy *= Math.pow(0.96, frameStep);
+                s.rot += s.vRot * frameStep;
+                s.life -= s.decay * frameStep;
+                if (s.life <= 0 || s.x < -30 || s.x > W + 30 || s.y < -30 || s.y > H + 30) {
+                    removeAtSwap(shards, i);
+                    continue;
+                }
+
+                ctx.save();
+                ctx.globalAlpha = s.life;
+                ctx.translate(s.x, s.y);
+                ctx.rotate(s.rot);
+                ctx.strokeStyle = s.color;
+                ctx.fillStyle = s.color + "44";
+                setGlow(s.color, 10);
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(0, -s.size);
+                ctx.lineTo(s.size * 0.8, s.size * 0.7);
+                ctx.lineTo(-s.size * 0.8, s.size * 0.4);
                 ctx.closePath();
                 ctx.fill();
                 ctx.stroke();
+                ctx.restore();
             }
+
             ctx.restore();
         }
 
-        for (let i = muzzleFlashes.length - 1; i >= 0; i--) {
-            const mf = muzzleFlashes[i];
-            mf.life -= 0.18 * frameStep;
-            if (mf.life <= 0) {
-                muzzleFlashes.splice(i, 1);
-                continue;
-            }
-            ctx.globalAlpha = mf.life;
-            ctx.fillStyle = "#ffffff";
-            ctx.shadowColor = mf.color;
-            ctx.shadowBlur = 16;
-            ctx.beginPath();
-            ctx.arc(mf.x, mf.y, mf.radius * mf.life, 0, Math.PI * 2);
-            ctx.fill();
-        }
-
-        for (let i = shockwaves.length - 1; i >= 0; i--) {
-            const sw = shockwaves[i];
-            sw.radius += (sw.maxRadius - sw.radius) * 0.18 * frameStep + 1.1 * frameStep;
-            sw.life -= 0.045 * frameStep;
-            if (sw.life <= 0) {
-                shockwaves.splice(i, 1);
-                continue;
-            }
-            ctx.globalAlpha = sw.life;
-            ctx.strokeStyle = sw.color;
-            ctx.shadowColor = sw.color;
-            ctx.shadowBlur = 16;
-            ctx.lineWidth = Math.max(1, sw.lineWidth * sw.life);
-            ctx.beginPath();
-            ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
-            ctx.stroke();
-        }
-
-        for (let i = particles.length - 1; i >= 0; i--) {
-            const p = particles[i];
-            p.x += p.vx * frameStep;
-            p.y += p.vy * frameStep;
-            p.vx *= Math.pow(0.95, frameStep);
-            p.vy *= Math.pow(0.95, frameStep);
-            p.life -= p.decay * frameStep;
-            if (p.life <= 0) {
-                particles.splice(i, 1);
-                continue;
-            }
-
-            ctx.globalAlpha = p.life;
-            ctx.shadowColor = p.color;
-            ctx.shadowBlur = 10;
-
-            if (p.isSpark) {
-                ctx.strokeStyle = p.color;
-                ctx.lineWidth = p.radius;
-                ctx.lineCap = "round";
-                ctx.beginPath();
-                ctx.moveTo(p.x, p.y);
-                ctx.lineTo(p.x - p.vx * 2.2, p.y - p.vy * 2.2);
-                ctx.stroke();
-            } else {
-                ctx.fillStyle = p.color;
-                ctx.beginPath();
-                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-                ctx.fill();
-            }
-        }
-
-        for (let i = shards.length - 1; i >= 0; i--) {
-            const s = shards[i];
-            s.x += s.vx * frameStep;
-            s.y += s.vy * frameStep;
-            s.vx *= Math.pow(0.96, frameStep);
-            s.vy *= Math.pow(0.96, frameStep);
-            s.rot += s.vRot * frameStep;
-            s.life -= s.decay * frameStep;
-            if (s.life <= 0) {
-                shards.splice(i, 1);
-                continue;
-            }
-
+        if (popups.length > 0) {
             ctx.save();
-            ctx.globalAlpha = s.life;
-            ctx.translate(s.x, s.y);
-            ctx.rotate(s.rot);
-            ctx.strokeStyle = s.color;
-            ctx.fillStyle = s.color + "44";
-            ctx.shadowColor = s.color;
-            ctx.shadowBlur = 10;
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            ctx.moveTo(0, -s.size);
-            ctx.lineTo(s.size * 0.8, s.size * 0.7);
-            ctx.lineTo(-s.size * 0.8, s.size * 0.4);
-            ctx.closePath();
-            ctx.fill();
-            ctx.stroke();
+            ctx.font = "800 14px 'Segoe UI', Arial, sans-serif";
+            ctx.textAlign = "center";
+            for (let i = popups.length - 1; i >= 0; i--) {
+                const p = popups[i];
+                p.y += p.vy * frameStep;
+                p.life -= 0.024 * frameStep;
+                if (p.life <= 0 || p.y < -30 || p.y > H + 30) {
+                    removeAtSwap(popups, i);
+                    continue;
+                }
+                const px = Math.round(p.x);
+                const py = Math.round(p.y);
+                ctx.globalAlpha = p.life;
+                ctx.lineWidth = 2.5;
+                ctx.strokeStyle = "rgba(2, 6, 23, 0.85)";
+                ctx.strokeText(p.text, px, py);
+                ctx.fillStyle = p.color;
+                ctx.fillText(p.text, px, py);
+            }
             ctx.restore();
         }
-
-        ctx.restore();
-
-        ctx.save();
-        ctx.font = "800 14px 'Segoe UI', Arial, sans-serif";
-        ctx.textAlign = "center";
-        for (let i = popups.length - 1; i >= 0; i--) {
-            const p = popups[i];
-            p.y += p.vy * frameStep;
-            p.life -= 0.024 * frameStep;
-            if (p.life <= 0) {
-                popups.splice(i, 1);
-                continue;
-            }
-            const px = Math.round(p.x);
-            const py = Math.round(p.y);
-            ctx.globalAlpha = p.life;
-            ctx.lineWidth = 2.5;
-            ctx.strokeStyle = "rgba(2, 6, 23, 0.85)";
-            ctx.strokeText(p.text, px, py);
-            ctx.fillStyle = p.color;
-            ctx.fillText(p.text, px, py);
-        }
-        ctx.restore();
     }
 
     // BOSS TOP BAR, SPECIAL EVENT PILL & WAVE BANNERS (TOP HUD IS CRISP HTML/CSS)
@@ -1707,8 +1744,7 @@ window.SpaceGraphics = (function () {
             ctx.save();
             ctx.textAlign = "center";
             ctx.fillStyle = evColor;
-            ctx.shadowColor = evColor;
-            ctx.shadowBlur = 16;
+            setGlow(evColor, 16);
             ctx.font = "900 28px 'Segoe UI', Arial, sans-serif";
             ctx.fillText(isGold ? "GOLDEN CONVOY!" : "ASTEROID FIELD!", Math.round(W / 2), Math.round(H / 2 - 20));
             ctx.shadowBlur = 0;
@@ -1728,8 +1764,7 @@ window.SpaceGraphics = (function () {
             ctx.font = "900 38px 'Segoe UI', Arial, sans-serif";
             ctx.textAlign = "center";
             ctx.fillStyle = "#00ffff";
-            ctx.shadowColor = "#00ffff";
-            ctx.shadowBlur = 18;
+            setGlow("#00ffff", 18);
             ctx.fillText("WAVE " + wave, Math.round(W / 2), Math.round(H / 2 - 20));
             ctx.shadowBlur = 0;
             ctx.font = "700 12px 'Segoe UI', Arial, sans-serif";

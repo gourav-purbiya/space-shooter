@@ -88,6 +88,14 @@ canvas {
     -webkit-font-smoothing: antialiased;
 }
 
+@media (max-width: 768px), (hover: none) {
+    .hud-bar {
+        background: rgba(6, 12, 32, 0.90);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+}
+
 .hud-col {
     display: flex;
     flex-direction: column;

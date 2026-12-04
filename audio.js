@@ -1,7 +1,14 @@
 window.SpaceAudio = (function () {
+    const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ||
+        (typeof window !== "undefined" && window.innerWidth < 768);
+
     let audioCtx = null;
     let sfxMuted = false;
     let musicMuted = false;
+    let wavPreloaded = false;
+    let lastLaserAt = 0;
+    let lastGrazeAt = 0;
+    let lastSmallExplosionAt = 0;
 
     // Music state & HTML5 Audio tracks (works cleanly on file:// and HTTP)
     let musicPlaying = false;
@@ -59,6 +66,40 @@ window.SpaceAudio = (function () {
         }
     }
 
+    function preloadAll() {
+        if (wavPreloaded) return;
+        wavPreloaded = true;
+        try {
+            if (bgmCombat.readyState === 0) bgmCombat.load();
+            if (bgmBoss.readyState === 0) bgmBoss.load();
+        } catch (e) {}
+
+        const pools = [explosionPool, bossExplosionPool, bossHornPool, dashPool, grazePool];
+        pools.forEach(pool => {
+            pool.items.forEach(item => {
+                try {
+                    if (item.readyState === 0) item.load();
+                    const origVol = item.volume;
+                    item.volume = 0;
+                    const p = item.play();
+                    if (p && typeof p.then === "function") {
+                        p.then(() => {
+                            try {
+                                item.pause();
+                                item.currentTime = 0;
+                                item.volume = origVol;
+                            } catch (e) {}
+                        }).catch(() => {
+                            item.volume = origVol;
+                        });
+                    } else {
+                        item.volume = origVol;
+                    }
+                } catch (e) {}
+            });
+        });
+    }
+
     function init() {
         try {
             if (!audioCtx) {
@@ -73,6 +114,7 @@ window.SpaceAudio = (function () {
             if (audioCtx) {
                 ensureNoiseBuffer();
             }
+            preloadAll();
         } catch (e) {
             // Ignore audio initialization errors
         }
@@ -151,6 +193,10 @@ window.SpaceAudio = (function () {
     // Player Laser (crisp synthesized arcade laser) & HTML5 .wav SFX Playback
     function playLaser() {
         if (sfxMuted || !audioCtx) return;
+        const ts = Date.now();
+        if (isMobile && ts - lastLaserAt < 130) return;
+        lastLaserAt = ts;
+
         const now = audioCtx.currentTime;
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
@@ -173,6 +219,11 @@ window.SpaceAudio = (function () {
     }
 
     function playExplosion(big = false) {
+        if (!big && isMobile) {
+            const ts = Date.now();
+            if (ts - lastSmallExplosionAt < 75) return;
+            lastSmallExplosionAt = ts;
+        }
         playPool(big ? bossExplosionPool : explosionPool);
     }
 
@@ -185,6 +236,11 @@ window.SpaceAudio = (function () {
     }
 
     function playGraze() {
+        if (isMobile) {
+            const ts = Date.now();
+            if (ts - lastGrazeAt < 140) return;
+            lastGrazeAt = ts;
+        }
         playPool(grazePool);
     }
 
