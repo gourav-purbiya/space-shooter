@@ -89,7 +89,7 @@ window.SpaceGraphics = (function () {
             cropW = Math.max(1, Math.round(natW * coverScale));
             cropH = Math.max(1, Math.round(natH * coverScale));
         } else {
-            const maxDim = key.startsWith("boss") ? 512 : 256;
+            const maxDim = key.startsWith("boss") ? 180 : 96;
             const scale = Math.min(1, maxDim / Math.max(natW, natH));
             cropW = Math.max(1, Math.round(natW * scale));
             cropH = Math.max(1, Math.round(natH * scale));
@@ -139,20 +139,69 @@ window.SpaceGraphics = (function () {
         });
     }
 
+    const glowSprites = {};
+    let bgFallbackCanvas = null;
+    let damageVigCanvas = null;
+
+    function getGlowSprite(color) {
+        const key = color || "#ffffff";
+        if (glowSprites[key]) return glowSprites[key];
+
+        const size = 96;
+        const half = size / 2;
+        const c = document.createElement("canvas");
+        c.width = size;
+        c.height = size;
+        const gctx = c.getContext("2d");
+        const grad = gctx.createRadialGradient(half, half, 4, half, half, half);
+        grad.addColorStop(0, key);
+        grad.addColorStop(0.5, key + "66");
+        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+        gctx.fillStyle = grad;
+        gctx.fillRect(0, 0, size, size);
+        glowSprites[key] = c;
+        return c;
+    }
+
+    function buildStaticOverlays() {
+        const bgC = document.createElement("canvas");
+        bgC.width = W;
+        bgC.height = H;
+        const bctx = bgC.getContext("2d");
+        const bgGrad = bctx.createLinearGradient(0, 0, 0, H);
+        bgGrad.addColorStop(0, "#050714");
+        bgGrad.addColorStop(0.55, "#090d24");
+        bgGrad.addColorStop(1, "#04050e");
+        bctx.fillStyle = bgGrad;
+        bctx.fillRect(0, 0, W, H);
+        bgFallbackCanvas = bgC;
+
+        const vigC = document.createElement("canvas");
+        vigC.width = W;
+        vigC.height = H;
+        const vctx = vigC.getContext("2d");
+        const vig = vctx.createRadialGradient(W / 2, H / 2, W * 0.25, W / 2, H / 2, H * 0.65);
+        vig.addColorStop(0, "rgba(255, 0, 50, 0)");
+        vig.addColorStop(1, "rgba(255, 16, 64, 1)");
+        vctx.fillStyle = vig;
+        vctx.fillRect(0, 0, W, H);
+        damageVigCanvas = vigC;
+
+        [
+            "#ffffff", "#39ff14", "#ff2a85", "#ff7b00", "#ff2e4c",
+            "#00e5ff", "#e879f9", "#ff6b00", "#ffae00", "#ff1e56",
+            "#a855f7", "#00ffff", "#ffd700"
+        ].forEach(getGlowSprite);
+    }
+
     function drawSoftAura(radius, color, alpha = 0.28) {
+        const glow = getGlowSprite(color);
         ctx.save();
         ctx.shadowBlur = 0;
         ctx.shadowColor = "transparent";
-        ctx.globalCompositeOperation = "lighter";
-        ctx.globalAlpha = alpha;
-        const grad = ctx.createRadialGradient(0, 0, radius * 0.1, 0, 0, radius);
-        grad.addColorStop(0, color);
-        grad.addColorStop(0.55, color + "66");
-        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(0, 0, radius, 0, Math.PI * 2);
-        ctx.fill();
+        if (!isMobile) ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = isMobile ? alpha * 0.85 : alpha;
+        ctx.drawImage(glow, -radius, -radius, radius * 2, radius * 2);
         ctx.restore();
     }
 
@@ -179,16 +228,11 @@ window.SpaceGraphics = (function () {
                 ctx.globalAlpha = 0.85;
                 ctx.drawImage(sp.flashCanvas, -dw / 2, -dh / 2, dw, dh);
             } else {
-                // Crisp circular additive flash fallback when file:// blocks getImageData
-                ctx.globalCompositeOperation = "lighter";
+                // Pre-rendered radial flash fallback when file:// blocks source-in
+                if (!isMobile) ctx.globalCompositeOperation = "lighter";
                 const r = Math.max(dw, dh) * 0.45;
-                const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, r);
-                grad.addColorStop(0, "rgba(255, 255, 255, 0.9)");
-                grad.addColorStop(1, "rgba(255, 255, 255, 0)");
-                ctx.fillStyle = grad;
-                ctx.beginPath();
-                ctx.arc(0, 0, r, 0, Math.PI * 2);
-                ctx.fill();
+                ctx.globalAlpha = 0.9;
+                ctx.drawImage(getGlowSprite("#ffffff"), -r, -r, r * 2, r * 2);
             }
         }
         ctx.restore();
@@ -199,6 +243,7 @@ window.SpaceGraphics = (function () {
         ctx = canvasCtx;
         W = width;
         H = height;
+        buildStaticOverlays();
         preloadSprites();
 
         nebulas.length = 0;
@@ -432,33 +477,31 @@ window.SpaceGraphics = (function () {
             ctx.drawImage(bgSprite.canvas, drawX, y1);
             ctx.restore();
         } else {
-            const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
-            bgGrad.addColorStop(0, "#050714");
-            bgGrad.addColorStop(0.55, "#090d24");
-            bgGrad.addColorStop(1, "#04050e");
-            ctx.fillStyle = bgGrad;
-            ctx.fillRect(0, 0, W, H);
+            if (bgFallbackCanvas) {
+                ctx.drawImage(bgFallbackCanvas, 0, 0);
+            } else {
+                ctx.fillStyle = "#050714";
+                ctx.fillRect(0, 0, W, H);
+            }
 
-            // Drifting radial-gradient nebula clouds fallback
-            ctx.save();
-            nebulas.forEach(n => {
-                n.x += n.vx * frameStep;
-                n.y += n.vy * frameStep;
-                if (n.y - n.radius > H) {
-                    n.y = -n.radius;
-                    n.x = Math.random() * W;
-                }
-                if (n.x < -n.radius) n.x = W + n.radius;
-                if (n.x > W + n.radius) n.x = -n.radius;
+            // Drifting nebula fallback using cached glow sprites (zero per-frame gradients)
+            if (!isMobile) {
+                ctx.save();
+                nebulas.forEach(n => {
+                    n.x += n.vx * frameStep;
+                    n.y += n.vy * frameStep;
+                    if (n.y - n.radius > H) {
+                        n.y = -n.radius;
+                        n.x = Math.random() * W;
+                    }
+                    if (n.x < -n.radius) n.x = W + n.radius;
+                    if (n.x > W + n.radius) n.x = -n.radius;
 
-                const grad = ctx.createRadialGradient(n.x, n.y, 10, n.x, n.y, n.radius);
-                grad.addColorStop(0, `rgba(${n.color.r}, ${n.color.g}, ${n.color.b}, ${n.color.a})`);
-                grad.addColorStop(0.55, `rgba(${n.color.r}, ${n.color.g}, ${n.color.b}, ${n.color.a * 0.45})`);
-                grad.addColorStop(1, "rgba(0, 0, 0, 0)");
-                ctx.fillStyle = grad;
-                ctx.fillRect(n.x - n.radius, n.y - n.radius, n.radius * 2, n.radius * 2);
-            });
-            ctx.restore();
+                    ctx.globalAlpha = n.color.a;
+                    ctx.drawImage(getGlowSprite("#7c3aed"), n.x - n.radius, n.y - n.radius, n.radius * 2, n.radius * 2);
+                });
+                ctx.restore();
+            }
         }
 
         // 3 depth layers of crisp parallax stars + hyperspace warp streaks
@@ -493,7 +536,7 @@ window.SpaceGraphics = (function () {
         updateAndDrawBackground(frameStep, false);
 
         ctx.save();
-        ctx.globalCompositeOperation = "lighter";
+        if (!isMobile) ctx.globalCompositeOperation = "lighter";
 
         attractShips.forEach(ship => {
             ship.y += ship.vy * frameStep;
@@ -607,9 +650,9 @@ window.SpaceGraphics = (function () {
 
         // Try custom player.png sprite (facing UP), fallback to vector starfighter
         if (!drawSpriteCentered("player", 56, 58, 0, false)) {
-            // Twin wing thrusters (additive glow)
+            // Twin wing thrusters (additive glow on desktop)
             ctx.save();
-            ctx.globalCompositeOperation = "lighter";
+            if (!isMobile) ctx.globalCompositeOperation = "lighter";
             const flameLen = 9 + Math.random() * 10;
             const thrusterOffsets = [-9, 9];
             thrusterOffsets.forEach(ox => {
@@ -1210,7 +1253,7 @@ window.SpaceGraphics = (function () {
             const originY = Math.round(boss.y + boss.height - 6);
 
             ctx.save();
-            ctx.globalCompositeOperation = "lighter";
+            if (!isMobile) ctx.globalCompositeOperation = "lighter";
 
             if (boss.laserState === "telegraph") {
                 const blink = 0.35 + 0.65 * Math.abs(Math.sin(now * 0.028));
@@ -1230,15 +1273,11 @@ window.SpaceGraphics = (function () {
                 ctx.fill();
             } else {
                 const beamW = 38 + Math.sin(now * 0.07) * 5;
-                const grad = ctx.createLinearGradient(originX - beamW / 2, 0, originX + beamW / 2, 0);
-                grad.addColorStop(0, "rgba(255, 30, 86, 0)");
-                grad.addColorStop(0.25, "rgba(255, 30, 86, 0.75)");
-                grad.addColorStop(0.5, "rgba(255, 255, 255, 0.95)");
-                grad.addColorStop(0.75, "rgba(255, 30, 86, 0.75)");
-                grad.addColorStop(1, "rgba(255, 30, 86, 0)");
-
-                ctx.fillStyle = grad;
+                ctx.fillStyle = "rgba(255, 30, 86, 0.32)";
                 ctx.fillRect(originX - beamW / 2, originY, beamW, H - originY);
+
+                ctx.fillStyle = "rgba(255, 30, 86, 0.72)";
+                ctx.fillRect(originX - beamW * 0.28, originY, beamW * 0.56, H - originY);
 
                 ctx.fillStyle = "#ffffff";
                 ctx.fillRect(originX - 6, originY, 12, H - originY);
@@ -1306,7 +1345,7 @@ window.SpaceGraphics = (function () {
             ctx.stroke();
 
             ctx.save();
-            ctx.globalCompositeOperation = "lighter";
+            if (!isMobile) ctx.globalCompositeOperation = "lighter";
             ctx.fillStyle = boss.enraged ? "#ff2e4c" : "#ffae00";
             ctx.beginPath();
             ctx.arc(0, -2, 10 * pulse, 0, Math.PI * 2);
@@ -1377,7 +1416,7 @@ window.SpaceGraphics = (function () {
         if (now < beamChargeUntil) {
             const pct = 1 - (beamChargeUntil - now) / 200;
             ctx.save();
-            ctx.globalCompositeOperation = "lighter";
+            if (!isMobile) ctx.globalCompositeOperation = "lighter";
 
             const r = 34 * (1 - pct * 0.65);
             ctx.strokeStyle = "#00ffff";
@@ -1404,20 +1443,14 @@ window.SpaceGraphics = (function () {
             const coreW = 12 * pulse;
 
             ctx.save();
-            ctx.globalCompositeOperation = "lighter";
+            if (!isMobile) ctx.globalCompositeOperation = "lighter";
 
-            // Outer magenta/cyan plasma sheath
-            const beamGrad = ctx.createLinearGradient(cx - outerW / 2, 0, cx + outerW / 2, 0);
-            beamGrad.addColorStop(0, "rgba(236, 72, 153, 0)");
-            beamGrad.addColorStop(0.25, "rgba(236, 72, 153, 0.45)");
-            beamGrad.addColorStop(0.5, "rgba(0, 255, 255, 0.85)");
-            beamGrad.addColorStop(0.75, "rgba(236, 72, 153, 0.45)");
-            beamGrad.addColorStop(1, "rgba(236, 72, 153, 0)");
-            ctx.fillStyle = beamGrad;
+            // Outer magenta/cyan plasma sheath (layered solid rects — zero per-frame gradient allocs)
+            ctx.fillStyle = "rgba(236, 72, 153, 0.36)";
             ctx.fillRect(cx - outerW / 2, 0, outerW, noseY);
 
             // Mid cyan bloom
-            ctx.fillStyle = "rgba(34, 211, 238, 0.72)";
+            ctx.fillStyle = "rgba(34, 211, 238, 0.68)";
             setGlow("#00ffff", 22);
             ctx.fillRect(cx - midW / 2, 0, midW, noseY);
 
@@ -1514,7 +1547,7 @@ window.SpaceGraphics = (function () {
         // Single batched additive pass for graze arcs, muzzle flashes, shockwaves, particles, and shards
         if (grazeArcs.length > 0 || muzzleFlashes.length > 0 || shockwaves.length > 0 || particles.length > 0 || shards.length > 0) {
             ctx.save();
-            ctx.globalCompositeOperation = "lighter";
+            if (!isMobile) ctx.globalCompositeOperation = "lighter";
 
             for (let i = grazeArcs.length - 1; i >= 0; i--) {
                 const arc = grazeArcs[i];
@@ -1786,17 +1819,16 @@ window.SpaceGraphics = (function () {
             flashAlpha = Math.max(0, flashAlpha - 0.06);
         }
 
-        // Red holographic damage vignette
+        // Red holographic damage vignette (uses cached offscreen canvas)
         if (damageVignetteAlpha > 0) {
             ctx.save();
-            const vig = ctx.createRadialGradient(
-                W / 2, H / 2, W * 0.25,
-                W / 2, H / 2, H * 0.65
-            );
-            vig.addColorStop(0, "rgba(255, 0, 50, 0)");
-            vig.addColorStop(1, `rgba(255, 16, 64, ${damageVignetteAlpha})`);
-            ctx.fillStyle = vig;
-            ctx.fillRect(0, 0, W, H);
+            ctx.globalAlpha = damageVignetteAlpha;
+            if (damageVigCanvas) {
+                ctx.drawImage(damageVigCanvas, 0, 0);
+            } else {
+                ctx.fillStyle = "rgba(255, 16, 64, 0.45)";
+                ctx.fillRect(0, 0, W, H);
+            }
             ctx.restore();
             damageVignetteAlpha = Math.max(0, damageVignetteAlpha - 0.045);
         }
@@ -1804,7 +1836,7 @@ window.SpaceGraphics = (function () {
         // Brief RGB chromatic-aberration edge glitch
         if (now < glitchUntil) {
             ctx.save();
-            ctx.globalCompositeOperation = "lighter";
+            if (!isMobile) ctx.globalCompositeOperation = "lighter";
             for (let i = 0; i < 6; i++) {
                 const gy = Math.random() * H;
                 const gh = 3 + Math.random() * 10;
@@ -1817,6 +1849,18 @@ window.SpaceGraphics = (function () {
                 ctx.fillStyle = "rgba(0, 255, 255, 0.45)";
                 ctx.fillRect(gx + 4, gy + 1, gw, gh);
             }
+            ctx.restore();
+        }
+
+        // Subtle live FPS readout above bottom-left quick dock
+        if (state && state.fps) {
+            ctx.save();
+            ctx.shadowBlur = 0;
+            ctx.font = "700 10px monospace";
+            ctx.textAlign = "left";
+            ctx.textBaseline = "bottom";
+            ctx.fillStyle = "rgba(148, 163, 184, 0.72)";
+            ctx.fillText("FPS: " + state.fps, 10, H - 46);
             ctx.restore();
         }
     }

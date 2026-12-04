@@ -1165,3 +1165,77 @@ canvas {
         transform: scale(1.04);
     }
 }
+
+@media (max-width: 768px), (hover: none) {
+    .hud-bar,
+    .pill-btn,
+    .combat-btn,
+    .glass-card,
+    .achievement-toast {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background: rgba(8, 12, 26, 0.88) !important;
+        box-shadow: none !important;
+    }
+
+    .cabinet-frame,
+    .hud-hull-seg,
+    .hud-dash-fill,
+    .hud-od-fill,
+    .primary-cta,
+    .shop-card,
+    .shop-buy-btn,
+    .copy-toast {
+        box-shadow: none !important;
+    }
+
+    .game-title {
+        filter: none !important;
+    }
+
+    .stat-value.cyan,
+    .stat-value.gold {
+        text-shadow: none !important;
+    }
+
+    .beam-btn,
+    .badge-record {
+        animation: none !important;
+    }
+}
+
+body.is-mobile .hud-bar,
+body.is-mobile .pill-btn,
+body.is-mobile .combat-btn,
+body.is-mobile .glass-card,
+body.is-mobile .achievement-toast {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: rgba(8, 12, 26, 0.88) !important;
+    box-shadow: none !important;
+}
+
+body.is-mobile .cabinet-frame,
+body.is-mobile .hud-hull-seg,
+body.is-mobile .hud-dash-fill,
+body.is-mobile .hud-od-fill,
+body.is-mobile .primary-cta,
+body.is-mobile .shop-card,
+body.is-mobile .shop-buy-btn,
+body.is-mobile .copy-toast {
+    box-shadow: none !important;
+}
+
+body.is-mobile .game-title {
+    filter: none !important;
+}
+
+body.is-mobile .stat-value.cyan,
+body.is-mobile .stat-value.gold {
+    text-shadow: none !important;
+}
+
+body.is-mobile .beam-btn,
+body.is-mobile .badge-record {
+    animation: none !important;
+}

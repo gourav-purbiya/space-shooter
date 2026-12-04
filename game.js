@@ -1,6 +1,6 @@
 (function () {
     const canvas = document.getElementById("game");
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext("2d", { alpha: false, desynchronized: true }) || canvas.getContext("2d");
 
     // Overlays & UI Elements
     const titleScreen = document.getElementById("titleScreen");
@@ -63,6 +63,7 @@
     const mobileFireBtn = document.getElementById("mobileFireBtn");
 
     const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || window.innerWidth < 768;
+    document.body.classList.toggle("is-mobile", isMobile);
     const W = 450;
     const H = 680;
     const PLAYER_MIN_Y = Math.round(H * 0.40); // Lower 60% evasive combat zone
@@ -145,6 +146,7 @@
     const Gfx = window.SpaceGraphics;
 
     function handleResize() {
+        document.body.classList.toggle("is-mobile", /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || window.innerWidth < 768);
         applyCanvasDPR();
         if (mode === "paused" && player) {
             Gfx.updateAndDrawBackground(0, false);
@@ -233,6 +235,9 @@
     let lastShot = 0;
     let lastEnemy = 0;
     let lastFrameAt = performance.now();
+    let fpsValue = 60;
+    let fpsFrames = 0;
+    let fpsLastSample = performance.now();
     let animationId = null;
     let dragging = false;
     let copyToastTimer = null;
@@ -2175,6 +2180,12 @@
         const dt = Math.min(Math.max((ts - lastFrameAt) / 1000, 0.001), 0.05);
         lastFrameAt = ts;
         const frameStep = dt * 60;
+        fpsFrames += 1;
+        if (ts - fpsLastSample >= 400) {
+            fpsValue = Math.max(1, Math.round((fpsFrames * 1000) / (ts - fpsLastSample)));
+            fpsFrames = 0;
+            fpsLastSample = ts;
+        }
         const now = Date.now();
 
         if (mode === "title") {
@@ -2291,7 +2302,8 @@
             specialEventBannerUntil,
             waveBannerUntil,
             boss,
-            bossState
+            bossState,
+            fps: fpsValue
         });
 
         updateHudDOM(now);
