@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>NEON VANGUARD // Space Shooter</title>
+<link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<div id="cabinet">
+    <div class="cabinet-frame">
+        <canvas id="game" width="450" height="680"></canvas>
+
+        <!-- Crisp High-DPI Diegetic Top HUD Overlay -->
+        <header id="hudBar" class="hud-bar hidden" aria-hidden="true">
+            <div class="hud-col hud-left">
+                <div class="hud-label-row">
+                    <span>HULL</span>
+                    <span class="hud-dot">•</span>
+                    <span id="hudWave">WAVE 01</span>
+                </div>
+                <div id="hudHullSegments" class="hud-hull-segments"></div>
+                <div class="hud-wave-track">
+                    <div id="hudWaveFill" class="hud-wave-fill"></div>
+                </div>
+                <div class="hud-meter-track dash-track">
+                    <div id="hudDashFill" class="hud-dash-fill"></div>
+                    <span id="hudDashText" class="hud-meter-text">PHASE DASH READY</span>
+                </div>
+            </div>
+
+            <div class="hud-col hud-center">
+                <div id="hudScore" class="hud-score">0</div>
+                <div id="hudMeta" class="hud-meta">BEST 0 • ARCADE</div>
+                <div id="hudRupees" class="hud-rupees">₹0</div>
+            </div>
+
+            <div class="hud-col hud-right">
+                <div class="hud-right-top">
+                    <div id="hudPowerups" class="hud-powerups"></div>
+                    <div class="hud-combo-ring">
+                        <svg viewBox="0 0 36 36" class="combo-svg">
+                            <circle cx="18" cy="18" r="15" class="ring-bg"></circle>
+                            <circle id="hudComboArc" cx="18" cy="18" r="15" class="ring-fg"></circle>
+                        </svg>
+                        <span id="hudComboText" class="combo-val">x1</span>
+                    </div>
+                </div>
+                <div class="hud-meter-track od-track">
+                    <div id="hudOdFill" class="hud-od-fill"></div>
+                    <span id="hudOdText" class="hud-meter-text right">OVERDRIVE 0%</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Toggleable CRT Scanline Overlay -->
+        <div id="crtOverlay" class="crt-overlay" aria-hidden="true"></div>
+
+        <!-- Live Micro-Achievement Toast Container (Top-Right) -->
+        <div id="achievementToasts" class="achievement-toasts" aria-live="polite"></div>
+
+        <!-- Copied / System Toast -->
+        <div id="copyToast" class="copy-toast hidden">COPIED!</div>
+
+        <!-- Bottom Control Dock (Non-overlapping on narrow screens) -->
+        <div class="bottom-dock">
+            <div id="quickControls" class="quick-controls">
+                <button id="pauseBtn" class="pill-btn hidden" title="Pause (P / Esc)">⏸</button>
+                <button id="autoFireBtn" class="pill-btn active" title="Toggle Auto-Fire">AUTO: ON</button>
+                <button id="musicBtn" class="pill-btn active" title="Toggle Music">🎵 MUS</button>
+                <button id="sfxBtn" class="pill-btn active" title="Toggle SFX">🔊 SFX</button>
+                <button id="crtBtn" class="pill-btn active" title="Toggle CRT Scanlines">CRT</button>
+            </div>
+
+            <div id="combatControls" class="combat-controls">
+                <button id="beamBtn" class="combat-btn beam-btn hidden" title="Overdrive Hyper-Beam (E / Space+Shift)">⚡ BEAM</button>
+                <button id="dashBtn" class="combat-btn dash-btn hidden" title="Phase Dash (Shift / Double-Tap)">💨 DASH</button>
+                <button id="mobileFireBtn" class="combat-btn fire-btn hidden" aria-label="Fire">FIRE</button>
+            </div>
+        </div>
+
+        <!-- Glassmorphic Live Attract Title / Home Screen -->
+        <section id="titleScreen" class="glass-overlay">
+            <div class="glass-card title-card">
+                <div class="eyebrow">CYBERNETIC ARCADE DEFENSE</div>
+                <h1 class="game-title">NEON VANGUARD</h1>
+                <div class="subtitle">SPACE SHOOTER // OVERDRIVE</div>
+
+                <div class="wallet-record-row">
+                    <div class="best-pill">
+                        <span>RECORD</span>
+                        <strong id="titleBestScore">0</strong>
+                    </div>
+                    <div class="rupee-pill">
+                        <span>RUPEES</span>
+                        <strong id="titleRupees">₹0</strong>
+                    </div>
+                </div>
+
+                <div class="difficulty-selector" role="group" aria-label="Difficulty Mode">
+                    <button type="button" class="diff-btn" data-diff="chill">CHILL</button>
+                    <button type="button" class="diff-btn active" data-diff="arcade">ARCADE</button>
+                    <button type="button" class="diff-btn" data-diff="nightmare">NIGHTMARE</button>
+                </div>
+                <div id="diffDesc" class="diff-desc">Balanced dogfight curve • 3 Hull • 1x Score</div>
+
+                <div class="leaderboard-box">
+                    <div class="leaderboard-title">TOP 5 PILOTS</div>
+                    <ol id="titleLeaderboard" class="leaderboard-list"></ol>
+                </div>
+
+                <div class="title-actions">
+                    <button id="startBtn" class="primary-cta">LAUNCH MISSION</button>
+                    <button id="upgradesFromTitleBtn" type="button" class="secondary-cta upgrades-cta">⚙️ UPGRADES</button>
+                </div>
+
+                <div class="controls-hint">
+                    <span>DRAG / WASD / ARROWS TO FLY</span>
+                    <span>•</span>
+                    <span>SHIFT / 2xTAP TO DASH</span>
+                    <span>•</span>
+                    <span>E / SPACE+SHIFT FOR BEAM</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Glassmorphic Pause Overlay -->
+        <section id="pauseScreen" class="glass-overlay hidden">
+            <div class="glass-card pause-card">
+                <div class="eyebrow">SYSTEM STANDBY</div>
+                <h2 class="overlay-heading">MISSION PAUSED</h2>
+                <div class="overlay-actions">
+                    <button id="resumeBtn" class="primary-cta">RESUME</button>
+                    <button id="upgradesFromPauseBtn" type="button" class="secondary-cta upgrades-cta">⚙️ UPGRADES</button>
+                    <button id="restartFromPauseBtn" class="secondary-cta">RESTART</button>
+                    <button id="homeFromPauseBtn" type="button" class="secondary-cta home-cta">🏠 HOME PAGE</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Glassmorphic Rupees Upgrades Shop Modal -->
+        <section id="upgradesScreen" class="glass-overlay hidden">
+            <div class="glass-card upgrades-card">
+                <div class="upgrades-header">
+                    <div>
+                        <div class="eyebrow">HANGAR BAY // MODS</div>
+                        <h2 class="overlay-heading upgrades-heading">SHIP UPGRADES</h2>
+                    </div>
+                    <div class="rupee-pill compact">
+                        <span>WALLET</span>
+                        <strong id="shopRupees">₹0</strong>
+                    </div>
+                </div>
+
+                <div id="upgradesList" class="upgrades-list"></div>
+
+                <button id="closeUpgradesBtn" type="button" class="primary-cta">BACK</button>
+            </div>
+        </section>
+
+        <!-- Glassmorphic Mission Debrief (Game Over) -->
+        <section id="gameOverScreen" class="glass-overlay hidden">
+            <div class="glass-card debrief-card">
+                <div class="eyebrow danger">HULL INTEGRITY LOST</div>
+                <h2 class="overlay-heading">MISSION DEBRIEF</h2>
+                <div id="newRecordBadge" class="new-record-badge hidden">★ NEW TOP 5 RECORD ★</div>
+
+                <div id="callsignEntry" class="callsign-entry hidden">
+                    <label for="callsignInput">PILOT CALLSIGN</label>
+                    <div class="callsign-row">
+                        <input id="callsignInput" type="text" maxlength="3" value="ACE" autocomplete="off" spellcheck="false">
+                        <button id="saveCallsignBtn" type="button" class="save-callsign-btn">SAVE</button>
+                    </div>
+                </div>
+
+                <div class="stats-grid">
+                    <div class="stat-box">
+                        <span class="stat-label">FINAL SCORE</span>
+                        <strong id="statFinalScore" class="stat-value cyan">0</strong>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-label">HIGH SCORE</span>
+                        <strong id="statHighScore" class="stat-value gold">0</strong>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-label">ACCURACY</span>
+                        <strong id="statAccuracy" class="stat-value">0%</strong>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-label">DESTROYED</span>
+                        <strong id="statDestroyed" class="stat-value">0</strong>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-label">MAX COMBO</span>
+                        <strong id="statMaxCombo" class="stat-value magenta">x1</strong>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-label">WAVE REACHED</span>
+                        <strong id="statWave" class="stat-value">1</strong>
+                    </div>
+                </div>
+
+                <div class="leaderboard-box">
+                    <div class="leaderboard-title">LOCAL LEADERBOARD</div>
+                    <ol id="debriefLeaderboard" class="leaderboard-list"></ol>
+                </div>
+
+                <div class="debrief-actions">
+                    <button id="shareScoreBtn" type="button" class="secondary-cta share-btn">📋 SHARE SCORE</button>
+                    <button id="playAgainBtn" class="primary-cta">LAUNCH AGAIN</button>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<script defer src="audio.js"></script>
+<script defer src="graphics.js"></script>
+<script defer src="game.js"></script>
+
+</body>
+</html>
